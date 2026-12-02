@@ -90,7 +90,7 @@ const REG_UNINSTALL_KEYS = [
  */
 function sanitizePlaylistName(raw, maxLength = 80) {
   let name = String(raw == null ? '' : raw)
-    // eslint-disable-next-line no-control-regex
+     
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     .replace(/\s+/g, ' ')
     .trim()

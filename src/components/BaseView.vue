@@ -214,9 +214,6 @@ export default {
             selectedItem: null
         }
     },
-    mounted() {
-        console.log('🔍 BaseView mounted, 初始 sortBy:', this.sortBy)
-    },
     // 移除了 watch 监听器，因为现在通过事件直接传递
     methods: {
         // 处理空状态按钮点击

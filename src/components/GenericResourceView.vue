@@ -532,6 +532,7 @@ export default defineComponent({
     }
   },
   setup(props, { emit }) {
+    // ===== 基础状态与页面配置 =====
     // 主页「抓阄链路」点卡片跳过来时会带 ?gameId=xxx，需要读/清当前路由
     const route = useRoute()
     const router = useRouter()
@@ -571,6 +572,7 @@ export default defineComponent({
     // 是否视频页（视频页复用本组件，但有一批「只读标签管理」专属行为）
     const isVideoPage = computed(() => resourceType.value === 'Video')
 
+    // ===== 拖拽入库与文件处理 =====
     /** 路径归一化（Windows 大小写不敏感 + 反斜杠统一） */
     const pathKeyOf = (input: unknown): string =>
       String(input ?? '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
@@ -864,6 +866,7 @@ export default defineComponent({
       onDrop: handleFileDrop
     })
     
+    // ===== 持久化保存与封面 =====
     /**
      * 保存页面数据到文件
      */
@@ -1367,6 +1370,7 @@ export default defineComponent({
       }
     })
 
+    // ===== 视频库与筛选数据 =====
     /**
      * 视频库（绑定文件夹 / 扫描同步 / 层级 / 实时监听 / 打开次数 / 抽帧封面）
      * 非视频页时内部的 enabled 为 false，所有能力空转，不影响游戏页。
@@ -1923,6 +1927,7 @@ export default defineComponent({
       await executeActionHandler(resource, context)
     }
 
+    // ===== 卡片动作分发 =====
     /**
      * 卡片上那个「主操作按钮」（封面上的 ▶️）的派发入口。
      *
@@ -2414,6 +2419,7 @@ export default defineComponent({
       return null
     }
 
+    // ===== 详情面板动作分发 =====
     /**
      * 详情面板 / 右键菜单 共用操作：根据 actionKey 执行对应逻辑，便于复用。
      */
@@ -2746,6 +2752,7 @@ export default defineComponent({
       }
     }
 
+    // ===== 主页跳转与生命周期 =====
     /**
      * 主页「抓阄链路」点卡片跳过来时带着 ?gameId=xxx / ?videoId=xxx：
      * 数据加载完成后自动打开对应资源的详情面板，并立刻把 query 清掉，
@@ -2932,6 +2939,7 @@ export default defineComponent({
     })
     
     // 组件卸载前清理事件监听器
+    // ===== 详情分页 / 布局 / 卸载清理 =====
     onBeforeUnmount(() => {
       // 视频页：停掉目录监听（外部播放统计由主进程的 PotStats 挂载常驻，不随页面走）
       if (isVideoPage.value) {
@@ -3662,6 +3670,7 @@ export default defineComponent({
       }
     }
 
+    // ===== 视频批量工具（PotPlayer 播放列表 / 复制文件）=====
     /** 当前多选中的条目（与批量抽帧 / 批量改标签同一口径） */
     const resolveSelectedVideoItems = (): any[] =>
       (items.value || []).filter((item: any) => selectedItems.value.has(item.id?.value || item.id))
@@ -4161,30 +4170,6 @@ export default defineComponent({
       handleTagOpUndo,
       refreshTagOpsUndo
     }
-    
-    // 调试：检查 setup 返回的对象中的筛选方法
-    const setupReturn = {
-      resourceType,
-      isElectronEnvironment,
-      isResourceRunning,
-      handleResourceAction,
-      terminateGame,
-      getFileExists,
-      checkFileExistence,
-      ...resourcePage,
-      updateScale: resourcePage.updateScale,
-      handleEmptyStateAction: resourcePage.handleEmptyStateAction,
-      showAddDialogHandler: resourcePage.showAddDialogHandler,
-      handleSortChanged: resourcePage.handleSortChanged,
-      handleSearchQueryChanged: resourcePage.handleSearchQueryChanged,
-      handleSortByChanged: resourcePage.handleSortByChanged,
-      handleContextMenuClick: resourcePage.handleContextMenuClick,
-      handlePageChange: resourcePage.handlePageChange,
-      ...toRefs(filterComposable),
-      ...filterComposable
-    }
-    
-    return setupReturn as any // 使用 as any 绕过类型检查，因为方法确实存在
   },
   methods: {
     handleContextMenu(event: MouseEvent, item: any) {

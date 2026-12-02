@@ -1207,7 +1207,7 @@ export function useVideoLibrary(options: UseVideoLibraryOptions) {
     let ok = 0
     let fail = 0
     for (const item of list) {
-      // eslint-disable-next-line no-await-in-loop
+       
       const success = await grabCover(item, { silent: true, skipSave: true })
       if (success) ok++
       else fail++
