@@ -431,7 +431,7 @@ export function useResourceFilter<T = any>(
    *
    * 除原有的 key/title/items/selected/excluded 外，这里还会带上**标签编辑**需要的信息
    * （`editable` / `field` / `resourceType` / `isArray`）—— 左栏靠它决定要不要显示悬停编辑图标，
-   * 以及点下去时该改哪个字段。算出来的字段（如视频页的 ext）不值得编辑，标记为 false。
+   * 以及点下去时该改哪个字段。算出来的字段（运行时状态，库里没有）不值得编辑，标记为 false。
    */
   function getFilterData() {
     return {

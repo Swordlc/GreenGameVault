@@ -76,6 +76,32 @@ export function pickSelectableEntries(
 }
 
 /**
+ * 「全选状态」下的选中集合 = 当前可全选条目 − **手动取消勾选的**。
+ *
+ * 主人 2026-12-09 的需求：全选不是一个"一次性快照"，而是**状态** ——
+ * 选中集合永远等于「左侧筛选/搜索条件下的右侧全部内容」，筛选一变就跟着变，
+ * 否则会出现「全部 100 条、却显示已选 400 条」这种吊诡组合。
+ * 手动取消某张卡 = 记进差集（不退出全选状态）；筛选改动后重新算出来的集合里，
+ * 被手动取消的条目仍然排除在外。
+ *
+ * 纯函数（单测见 `src/tests/videoBatchTools.spec.ts`），不碰 Vue 响应式。
+ *
+ * @param entries 当前可全选条目（通常是 `pickSelectableEntries(filteredItems)`）
+ * @param excluded 全选状态下被手动取消勾选的 id
+ */
+export function buildSelectAllIds(entries: BatchToolEntry[], excluded?: Iterable<any>): Set<any> {
+  const skip = new Set<any>(excluded || [])
+  const ids = new Set<any>()
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const id = rawValue(entry?.id)
+    if (id === undefined || id === null || id === '') continue
+    if (skip.has(id)) continue
+    ids.add(id)
+  }
+  return ids
+}
+
+/**
  * 具名播放列表的命名依据。
  *
  * 主人定的默认：**自动用标签名**（`GGV-拔作.dpl`）；多个标签时主进程会收成

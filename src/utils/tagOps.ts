@@ -47,8 +47,11 @@ export interface TagOpBackupInfo {
 
 /**
  * 这些字段是**算出来**的，库里并不存在 → 不给「编辑」入口。
- * 例如视频页的「格式筛选」字段是 `ext`（从文件名临时推的），
- * 对它做重命名/移除只会"什么都不发生"，那才是骗人。
+ * 例如「丢失的资源」/「正在游玩」是运行时状态，对它们做重命名/移除只会
+ * "什么都不发生"，那才是骗人。
+ *
+ * 注：视频页原「格式筛选」用的 `ext`（运行时从文件名临时推）已于 2026-12-09
+ * 换成入库的 `video.format`（多值大分类），`ext` 留在名单里只是兼容历史配置。
  */
 export const NON_EDITABLE_TAG_FIELDS = new Set(['ext', 'fileExists', 'folderSize', 'missingResources'])
 

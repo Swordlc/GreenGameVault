@@ -1,7 +1,7 @@
 /**
  * 视频页「标签格式刷」的纯逻辑
  *
- * 语义：从一张卡上**复制**标签 + 作者（取色），再**粘贴**到 1 张或多张卡上（上色）。
+ * 语义：从一张卡上**复制**标签 + 作者 + 格式（取色），再**粘贴**到 1 张或多张卡上（上色）。
  *
  * 为什么单独抽成模块：
  *   合并与覆盖的差别很大 —— 覆盖会**清掉目标原有的标签**，属于不可撤销操作。
@@ -14,10 +14,11 @@
  *      但从 DB/JSON 复原的普通对象上没有 `.value`。两个入口都不能踩空。
  */
 
-/** 一份「格式」：标签与作者 */
+/** 一份「格式」：标签、作者与格式（2026-12-09 起 format 也参与刷） */
 export interface TagFormatSnapshot {
   tags: string[]
   author: string[]
+  format: string[]
 }
 
 /** 粘贴方式：merge = 并集（不动目标原有的）；overwrite = 整片覆盖（清掉目标原有的） */
@@ -50,15 +51,16 @@ function unwrapFieldValue(value: unknown): unknown {
 }
 
 /**
- * 从一条记录里读出标签 + 作者
- * @returns 两者都为空时返回 null（表示"这张卡没东西可当格式刷"）
+ * 从一条记录里读出标签 + 作者 + 格式（三者都参与「格式刷」）
+ * @returns 全部为空时返回 null（表示"这张卡没东西可当格式刷"）
  */
 export function readTagFormat(item: any): TagFormatSnapshot | null {
   if (!item) return null
   const tags = normalizeFormatList(item.tags?.value ?? item.tags)
   const author = normalizeFormatList(item.author?.value ?? item.author)
-  if (tags.length === 0 && author.length === 0) return null
-  return { tags, author }
+  const format = normalizeFormatList(item.format?.value ?? item.format)
+  if (tags.length === 0 && author.length === 0 && format.length === 0) return null
+  return { tags, author, format }
 }
 
 /** 两个数组是否完全一致（含顺序） */
@@ -69,8 +71,8 @@ export function isSameList(a: string[], b: string[]): boolean {
 
 /**
  * 算出粘贴后的字段值
- * @param current 目标当前的标签/作者
- * @param clip 刷子上的标签/作者
+ * @param current 目标当前的标签/作者/格式
+ * @param clip 刷子上的标签/作者/格式
  * @param mode merge = 并集 | overwrite = 覆盖
  * @returns `changed` 为 false 表示目标本来就是这个样子，调用方可以跳过不落库
  */
@@ -78,16 +80,23 @@ export function computeTagFormatPaste(
   current: TagFormatSnapshot,
   clip: TagFormatSnapshot,
   mode: TagFormatPasteMode
-): { tags: string[]; author: string[]; changed: boolean } {
+): TagFormatSnapshot & { changed: boolean } {
   const tags = mode === 'overwrite'
     ? [...clip.tags]
     : [...new Set([...current.tags, ...clip.tags])]
   const author = mode === 'overwrite'
     ? [...clip.author]
     : [...new Set([...current.author, ...clip.author])]
+  const format = mode === 'overwrite'
+    ? [...clip.format]
+    : [...new Set([...current.format, ...clip.format])]
 
-  const changed = !(isSameList(tags, current.tags) && isSameList(author, current.author))
-  return { tags, author, changed }
+  const changed = !(
+    isSameList(tags, current.tags) &&
+    isSameList(author, current.author) &&
+    isSameList(format, current.format)
+  )
+  return { tags, author, format, changed }
 }
 
 /**
@@ -95,8 +104,11 @@ export function computeTagFormatPaste(
  *
  * ⚠️ 必须走 `.value`：直接给 ResourceField 对象整体赋值会打断响应式链
  *    （卡片不会刷新，用户会以为"粘贴没生效"）。
+ *
+ * `key` 不限于标签/作者：批量增删作者、格式（2026-12-09）复用同一对读写函数，
+ * 它们读写的都是「入库的字符串数组字段」。
  */
-export function writeFormatField(item: any, key: 'tags' | 'author', value: string[]): void {
+export function writeFormatField(item: any, key: string, value: string[]): void {
   if (!item) return
   const field = item[key]
   if (field && typeof field === 'object' && 'value' in field) {
@@ -107,7 +119,7 @@ export function writeFormatField(item: any, key: 'tags' | 'author', value: strin
 }
 
 /** 从记录里读出一个字段的当前值（与 writeFormatField 对称） */
-export function readFormatField(item: any, key: 'tags' | 'author'): string[] {
+export function readFormatField(item: any, key: string): string[] {
   if (!item) return []
   return normalizeFormatList(item[key]?.value ?? item[key])
 }

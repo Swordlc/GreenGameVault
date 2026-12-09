@@ -46,6 +46,21 @@ export class Video extends BaseResources {
 		editType: new FormField_Tags('作者', false)
 	})
 
+	/**
+	 * 格式 —— 视频的「大分类」槽位（主人 2026-12-09 需求）。
+	 *
+	 * 🔴 它和「文件扩展名」没有关系：这里放的是主人自己划的大类，例如
+	 * 「动画 / 真人 / 3D / 合集」。之所以做成**多值**（和 author / tags 同形）：
+	 *   - 左栏「格式筛选」按它分组，一个视频可以同时归到多个大类；
+	 *   - 多选右键可以批量增 / 删格式，编辑对话框里也有一个专门的输入槽位；
+	 *   - 因为字段真实入库，左栏还能对它做重命名 / 合并 / 移除（见 tagOps）。
+	 * 扫描视频文件时**不会**自动填（扫描只写路径/大小/时长），由主人自己归类。
+	 */
+	format: ResourceField<string[]> = new ResourceField<string[]>({
+		saveable: true,
+		editType: new FormField_Tags('格式', false)
+	})
+
 	tags: ResourceField<string[]> = new ResourceField<string[]>({
 		saveable: true,
 		editType: new FormField_Tags('标签', false)
@@ -158,7 +173,7 @@ export class Video extends BaseResources {
 	})
 
 	/** 视频搜索/匹配用的字段（与 GenericResourceView 的 searchFields 共用一份） */
-	static searchFields = ['name', 'fileName', 'relPath', 'author', 'tags', 'description']
+	static searchFields = ['name', 'fileName', 'relPath', 'author', 'format', 'tags', 'description']
 
 	/**
 	 * 封面版本号（毫秒时间戳），每次抽帧/删封面都 +1 次新值。
@@ -234,6 +249,7 @@ export class Video extends BaseResources {
 			resourceType: this.resourceType.value || 'video',
 			name: this.name.value || '',
 			author: Array.isArray(this.author.value) ? [...this.author.value] : [],
+			format: Array.isArray(this.format.value) ? [...this.format.value] : [],
 			tags: Array.isArray(this.tags.value) ? [...this.tags.value] : [],
 			description: this.description.value || '',
 			resourcePath: this.resourcePath.value || '',
@@ -340,6 +356,15 @@ export class Video extends BaseResources {
 			{
 				field: 'author',
 				label: '作者',
+				formatter: undefined,
+				arrayJoin: '、',
+				collapsible: true,
+				collapsedLimit: 5
+			},
+			{
+				// 格式 = 主人自己划的大分类（不是文件扩展名），多值用「、」拼起来
+				field: 'format',
+				label: '格式',
 				formatter: undefined,
 				arrayJoin: '、',
 				collapsible: true,

@@ -3,15 +3,15 @@
     <div class="modal-wrapper">
       <div class="modal-content" @mousedown.stop>
         <div class="modal-header">
-          <h3>批量删除标签</h3>
+          <h3>{{ title }}</h3>
           <button class="btn-close" @click="handleClose">✕</button>
         </div>
         <div class="modal-body">
           <div class="form-field-wrapper">
-            <label class="form-label">要删除的标签</label>
+            <label class="form-label">{{ label }}</label>
             <fun-tag-input
               v-model="tags"
-              placeholder="输入标签后按回车添加"
+              :placeholder="placeholder"
               :allowDuplicate="false"
             />
           </div>
@@ -34,6 +34,19 @@ export default defineComponent({
     visible: {
       type: Boolean,
       default: false
+    },
+    // 与 BatchAddTagDialog 一样：同一个对话框给「标签 / 作者 / 格式」复用（2026-12-09）
+    title: {
+      type: String,
+      default: '批量删除标签'
+    },
+    label: {
+      type: String,
+      default: '要删除的标签'
+    },
+    placeholder: {
+      type: String,
+      default: '输入标签后按回车添加'
     }
   },
   emits: ['close', 'confirm'],

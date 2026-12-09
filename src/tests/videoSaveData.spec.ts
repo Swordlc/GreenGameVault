@@ -30,6 +30,7 @@ function makeVideo(withStats: boolean): Video {
   video.name.value = '第01话.mp4'
   video.tags.value = ['合集A', '无修']
   video.author.value = ['某社团']
+  video.format.value = ['动画']
   video.resourcePath.value = 'E:\\ACG\\合集A\\第01话.mp4'
   if (withStats) (video as any).potPlayerStats.value = { ...STATS }
   return video
@@ -65,12 +66,14 @@ describe('Video.getSaveData 的 IPC 安全性', () => {
     expect(saveData.potPlayerStats).toEqual(STATS)
   })
 
-  it('字符串数组字段（tags / author / visitedSessions）展开后是纯数组', () => {
+  it('字符串数组字段（tags / author / format / visitedSessions）展开后是纯数组', () => {
     const saveData = reactive(makeVideo(true) as any).getSaveData()
-    for (const key of ['tags', 'author', 'visitedSessions']) {
+    for (const key of ['tags', 'author', 'format', 'visitedSessions']) {
       expect(Array.isArray(saveData[key])).toBe(true)
       expect(saveData[key].constructor.name).toBe('Array')
     }
     expect(saveData.tags).toEqual(['合集A', '无修'])
+    // 格式（大分类）必须进入保存白名单，漏了它渲染层一保存就会把它抹掉
+    expect(saveData.format).toEqual(['动画'])
   })
 })

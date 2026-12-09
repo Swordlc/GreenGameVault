@@ -22,11 +22,12 @@ import {
   isSameList
 } from '../utils/videoTagFormat'
 
-function makeVideo(tags: string[] = [], author: string[] = []): Video {
+function makeVideo(tags: string[] = [], author: string[] = [], format: string[] = []): Video {
   const video = new Video()
   video.name.value = '第01话.mp4'
   video.tags.value = [...tags]
   video.author.value = [...author]
+  video.format.value = [...format]
   return video
 }
 
@@ -53,87 +54,108 @@ describe('normalizeFormatList：清洗成可直接比较的字符串数组', () 
 })
 
 describe('readTagFormat：从一条记录里取色', () => {
-  it('真 Video 实例（ResourceField 形态）能读到标签与作者', () => {
-    const snapshot = readTagFormat(makeVideo(['无修', '合集A'], ['某社团']))
-    expect(snapshot).toEqual({ tags: ['无修', '合集A'], author: ['某社团'] })
+  it('真 Video 实例（ResourceField 形态）能读到标签、作者与格式', () => {
+    const snapshot = readTagFormat(makeVideo(['无修', '合集A'], ['某社团'], ['动画']))
+    expect(snapshot).toEqual({ tags: ['无修', '合集A'], author: ['某社团'], format: ['动画'] })
   })
 
   it('裸属性对象也能读到（从 DB / JSON 复原出来的记录）', () => {
-    const snapshot = readTagFormat({ tags: ['无修'], author: ['某社团'] })
-    expect(snapshot).toEqual({ tags: ['无修'], author: ['某社团'] })
+    const snapshot = readTagFormat({ tags: ['无修'], author: ['某社团'], format: ['真人'] })
+    expect(snapshot).toEqual({ tags: ['无修'], author: ['某社团'], format: ['真人'] })
   })
 
-  it('两者都空 → null（表示这张卡当不了格式刷）', () => {
+  it('三者都空 → null（表示这张卡当不了格式刷）', () => {
     expect(readTagFormat(makeVideo([], []))).toBeNull()
     expect(readTagFormat({ tags: [], author: ['  '] })).toBeNull()
+    expect(readTagFormat({ tags: [], author: [], format: [] })).toBeNull()
     expect(readTagFormat(null)).toBeNull()
   })
 
+  it('只有格式也能取色（标签/作者为空不算"没内容"）', () => {
+    expect(readTagFormat(makeVideo([], [], ['3D']))).toEqual({ tags: [], author: [], format: ['3D'] })
+  })
+
   it('返回的是普通数组（不是 Proxy、不是原字段的同一个引用）', () => {
-    const proxy = reactive(makeVideo(['无修'], ['某社团']) as any)
+    const proxy = reactive(makeVideo(['无修'], ['某社团'], ['动画']) as any)
     const snapshot = readTagFormat(proxy)!
     expect(() => structuredClone(snapshot)).not.toThrow()
     // 改动源记录不该影响已经取下来的快照
     proxy.tags.value = ['改过了']
+    proxy.format.value = ['改过的格式']
     expect(snapshot.tags).toEqual(['无修'])
+    expect(snapshot.format).toEqual(['动画'])
   })
 })
 
 describe('computeTagFormatPaste：合并', () => {
-  const clip = { tags: ['无修', '合集A'], author: ['新社团'] }
+  const clip = { tags: ['无修', '合集A'], author: ['新社团'], format: ['动画'] }
 
-  it('并集：目标原有的标签一个都不能丢', () => {
+  it('并集：目标原有的标签/作者/格式一个都不能丢', () => {
     const result = computeTagFormatPaste(
-      { tags: ['旧标签'], author: ['旧社团'] },
+      { tags: ['旧标签'], author: ['旧社团'], format: ['合集'] },
       clip,
       'merge'
     )
     expect(result.tags).toEqual(['旧标签', '无修', '合集A'])
     expect(result.author).toEqual(['旧社团', '新社团'])
+    expect(result.format).toEqual(['合集', '动画'])
     expect(result.changed).toBe(true)
   })
 
   it('重复的不会叠加成两份', () => {
     const result = computeTagFormatPaste(
-      { tags: ['无修'], author: [] },
+      { tags: ['无修'], author: [], format: [] },
       clip,
       'merge'
     )
     expect(result.tags).toEqual(['无修', '合集A'])
+    expect(result.format).toEqual(['动画'])
   })
 
   it('刷子内容是目标子集 → changed=false（调用方应跳过，不做无谓落库）', () => {
     const result = computeTagFormatPaste(
-      { tags: ['合集A', '无修'], author: ['新社团'] },
+      { tags: ['合集A', '无修'], author: ['新社团'], format: ['动画'] },
       clip,
       'merge'
     )
     expect(result.changed).toBe(false)
   })
+
+  it('只有格式不同 → changed=true（格式也参与"有没有改动"的判断）', () => {
+    const result = computeTagFormatPaste(
+      { tags: ['无修', '合集A'], author: ['新社团'], format: [] },
+      clip,
+      'merge'
+    )
+    expect(result.format).toEqual(['动画'])
+    expect(result.changed).toBe(true)
+  })
 })
 
 describe('computeTagFormatPaste：覆盖', () => {
-  const clip = { tags: ['无修', '合集A'], author: ['新社团'] }
+  const clip = { tags: ['无修', '合集A'], author: ['新社团'], format: ['动画'] }
 
-  it('目标原有的标签与作者会被真的清掉（这是"格式刷"的本意，但必须由确认框兜着）', () => {
+  it('目标原有的标签、作者与格式会被真的清掉（这是"格式刷"的本意，但必须由确认框兜着）', () => {
     const result = computeTagFormatPaste(
-      { tags: ['旧标签', '另一个'], author: ['旧社团'] },
+      { tags: ['旧标签', '另一个'], author: ['旧社团'], format: ['真人'] },
       clip,
       'overwrite'
     )
     expect(result.tags).toEqual(['无修', '合集A'])
     expect(result.author).toEqual(['新社团'])
+    expect(result.format).toEqual(['动画'])
     expect(result.changed).toBe(true)
   })
 
-  it('刷子上没有作者时，覆盖会把目标的作者清空（不是保留）', () => {
+  it('刷子上没有作者/格式时，覆盖会把它们清空（不是保留）', () => {
     const result = computeTagFormatPaste(
-      { tags: [], author: ['旧社团'] },
-      { tags: ['只有标签'], author: [] },
+      { tags: [], author: ['旧社团'], format: ['旧格式'] },
+      { tags: ['只有标签'], author: [], format: [] },
       'overwrite'
     )
     expect(result.tags).toEqual(['只有标签'])
     expect(result.author).toEqual([])
+    expect(result.format).toEqual([])
   })
 
   it('已经一模一样 → changed=false', () => {
@@ -143,7 +165,7 @@ describe('computeTagFormatPaste：覆盖', () => {
 
   it('内容相同但顺序不同算"有改动"（顺序是用户看得见的信息）', () => {
     const result = computeTagFormatPaste(
-      { tags: ['合集A', '无修'], author: ['新社团'] },
+      { tags: ['合集A', '无修'], author: ['新社团'], format: ['动画'] },
       clip,
       'overwrite'
     )
@@ -152,8 +174,9 @@ describe('computeTagFormatPaste：覆盖', () => {
   })
 
   it('结果里永远是普通数组（能过 IPC 结构化克隆）', () => {
-    const result = computeTagFormatPaste({ tags: [], author: [] }, clip, 'overwrite')
+    const result = computeTagFormatPaste({ tags: [], author: [], format: [] }, clip, 'overwrite')
     expect(result.tags.constructor.name).toBe('Array')
+    expect(result.format.constructor.name).toBe('Array')
     expect(() => structuredClone(result)).not.toThrow()
   })
 })
@@ -179,9 +202,11 @@ describe('readFormatField / writeFormatField：两种字段形态都要写对地
     const video = reactive(makeVideo() as any)
     writeFormatField(video, 'tags', ['刷上去的'])
     writeFormatField(video, 'author', ['刷上去的作者'])
+    writeFormatField(video, 'format', ['刷上去的格式'])
     const saveData = video.getSaveData()
     expect(saveData.tags).toEqual(['刷上去的'])
     expect(saveData.author).toEqual(['刷上去的作者'])
+    expect(saveData.format).toEqual(['刷上去的格式'])
   })
 
   it('null / undefined 记录不会抛异常（批量里混进空项时兜住）', () => {

@@ -3,15 +3,15 @@
     <div class="modal-wrapper">
       <div class="modal-content" @mousedown.stop>
         <div class="modal-header">
-          <h3>批量增加标签</h3>
+          <h3>{{ title }}</h3>
           <button class="btn-close" @click="handleClose">✕</button>
         </div>
         <div class="modal-body">
           <div class="form-field-wrapper">
-            <label class="form-label">标签</label>
+            <label class="form-label">{{ label }}</label>
             <fun-tag-input
               v-model="tags"
-              placeholder="输入标签后按回车添加"
+              :placeholder="placeholder"
               :allowDuplicate="false"
             />
           </div>
@@ -34,6 +34,20 @@ export default defineComponent({
     visible: {
       type: Boolean,
       default: false
+    },
+    // 标题 / 输入框标签 / 占位文案做成可配置：
+    // 同一个对话框被「批量增加标签 / 作者 / 格式」复用（2026-12-09）。
+    title: {
+      type: String,
+      default: '批量增加标签'
+    },
+    label: {
+      type: String,
+      default: '标签'
+    },
+    placeholder: {
+      type: String,
+      default: '输入标签后按回车添加'
     }
   },
   emits: ['close', 'confirm'],

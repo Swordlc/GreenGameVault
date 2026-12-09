@@ -86,6 +86,15 @@ describe('videoPage.json', () => {
     expect(missing?.filterType).toBe('missingResources')
   })
 
+  it('「格式筛选」指向真实入库的 format 字段，且按多值（AND）语义筛选', () => {
+    // 2026-12-09：原来指向运行时算出来的 ext（Video 里根本没有这个字段 → 左栏永远是空的），
+    // 现在改成入库的 video.format（主人自己划的大分类，可多选/可批量增删）。
+    const formatFilter = videoPage.filterConfig.find(item => item.title === '格式筛选')
+    expect(formatFilter).toBeTruthy()
+    expect((formatFilter as any)?.params?.field).toBe('format')
+    expect(formatFilter?.isArray).toBe(true)
+  })
+
   it('工具栏提供「绑定文件夹」与「重新扫描」，且空状态按钮也指向绑定文件夹', () => {
     const actions = videoPage.toolbarConfig.items.map(item => (item as any).action).filter(Boolean)
     expect(actions).toContain('bindVideoFolder')

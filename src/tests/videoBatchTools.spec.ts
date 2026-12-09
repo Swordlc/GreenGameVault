@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest'
 import {
   extractVideoFilePaths,
   pickSelectableEntries,
+  buildSelectAllIds,
   resolvePlaylistNaming,
   describePotPlayerNamedResult,
   describeClipboardResult
@@ -69,6 +70,38 @@ describe('pickSelectableEntries：全选范围', () => {
 
   it('传空 / 不传判定函数时全都要', () => {
     expect(pickSelectableEntries([alive, ghost])).toEqual([alive, ghost])
+  })
+})
+
+describe('buildSelectAllIds：「全选」是状态而不是快照（2026-12-09）', () => {
+  const make = (id: string) => ({ id: field(id) })
+
+  it('全选集合 = 当前筛选结果的 id 全集', () => {
+    const ids = buildSelectAllIds([make('a'), make('b'), make('c')])
+    expect(Array.from(ids)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('筛选变少时集合跟着变少（不会留着上一次的 400 个）', () => {
+    const before = buildSelectAllIds([make('a'), make('b'), make('c')])
+    const after = buildSelectAllIds([make('b')])
+    expect(before.size).toBe(3)
+    expect(Array.from(after)).toEqual(['b'])
+  })
+
+  it('手动取消的卡片进差集，重算后仍然排除在外', () => {
+    const entries = [make('a'), make('b'), make('c')]
+    const excluded = new Set(['b'])
+    expect(Array.from(buildSelectAllIds(entries, excluded))).toEqual(['a', 'c'])
+  })
+
+  it('裸 id（测试里的普通对象）也认，且会跳过空 id', () => {
+    const ids = buildSelectAllIds([{ id: 'x' }, { id: field('') }, { id: null }, { }] as any)
+    expect(Array.from(ids)).toEqual(['x'])
+  })
+
+  it('空输入不炸', () => {
+    expect(buildSelectAllIds([] as any).size).toBe(0)
+    expect(buildSelectAllIds(undefined as any).size).toBe(0)
   })
 })
 

@@ -101,13 +101,16 @@
             @click="handleClearRecycleBin"
           >🧹 清空回收站</button>
           <button class="video-mini-btn" @click="handleRescanVideoLibrary">🔄 重新扫描</button>
-          <!-- 多选批量：一键全选当前筛选结果（跨分页）/ 取消选择（2026-10-10） -->
+          <!-- 多选批量：全选 = **状态**（选中集合恒等于当前筛选结果，随筛选轮转）/ 取消选择（2026-12-09 改） -->
           <button
-            v-if="selectableFilteredCount > 0"
+            v-if="selectableFilteredCount > 0 || isSelectAllMode"
             class="video-mini-btn"
-            :title="`一次选中当前筛选/搜索命中的全部 ${selectableFilteredCount} 个视频（跨分页；磁盘上已丢失的记录不会被选中）`"
+            :class="{ 'is-on': isSelectAllMode }"
+            :title="isSelectAllMode
+              ? `全选状态：选中集合 = 当前筛选/搜索命中的 ${selectableFilteredCount} 个视频（手动取消的已排除），再点一次取消全选`
+              : `一次选中当前筛选/搜索命中的全部 ${selectableFilteredCount} 个视频（跨分页；磁盘上已丢失的记录不会被选中）`"
             @click="handleSelectAllFiltered"
-          >☑ 全选 ({{ selectableFilteredCount }})</button>
+          >{{ isSelectAllMode ? `☑ 全选状态 · 已选 ${selectedItems.size}` : `☑ 全选 (${selectableFilteredCount})` }}</button>
           <button
             v-if="selectedItems.size > 0"
             class="video-mini-btn"
@@ -124,14 +127,18 @@
       >
         <span class="game-selection-count">
           多选模式 · 已选 <strong>{{ selectedItems.size }}</strong> 个游戏
+          <span v-if="isSelectAllMode" class="game-selection-mode">（全选状态，跟随筛选）</span>
         </span>
         <div class="game-selection-actions">
           <button
-            v-if="selectableFilteredCount > 0"
+            v-if="selectableFilteredCount > 0 || isSelectAllMode"
             class="game-selection-btn"
-            :title="`一次选中当前筛选/搜索命中的全部 ${selectableFilteredCount} 个游戏（跨分页；磁盘上已丢失的资源不会被选中）`"
+            :class="{ 'is-active': isSelectAllMode }"
+            :title="isSelectAllMode
+              ? `全选状态：选中集合 = 当前筛选/搜索命中的 ${selectableFilteredCount} 个游戏（手动取消的已排除），再点一次取消全选`
+              : `一次选中当前筛选/搜索命中的全部 ${selectableFilteredCount} 个游戏（跨分页；磁盘上已丢失的资源不会被选中）`"
             @click="handleSelectAllFiltered"
-          >☑ 全选 ({{ selectableFilteredCount }})</button>
+          >{{ isSelectAllMode ? `☑ 全选状态 · 已选 ${selectedItems.size}` : `☑ 全选 (${selectableFilteredCount})` }}</button>
           <button
             v-if="selectedItems.size > 0"
             class="game-selection-btn"
@@ -313,16 +320,22 @@
       @cancel="closePathUpdateDialog"
     />
 
-    <!-- 批量增加tag对话框 -->
+    <!-- 批量增加对话框（标签 / 作者 / 格式 共用） -->
     <BatchAddTagDialog
       :visible="showBatchAddTagDialog"
+      :title="batchAddDialogTitle"
+      :label="batchAddDialogLabel"
+      :placeholder="batchAddDialogPlaceholder"
       @close="closeBatchAddTagDialog"
       @confirm="handleBatchAddTagConfirm"
     />
 
-    <!-- 批量删除tag对话框 -->
+    <!-- 批量删除对话框（标签 / 作者 / 格式 共用） -->
     <BatchDeleteTagDialog
       :visible="showBatchDeleteTagDialog"
+      :title="batchDeleteDialogTitle"
+      :label="batchDeleteDialogLabel"
+      :placeholder="batchDeleteDialogPlaceholder"
       @close="closeBatchDeleteTagDialog"
       @confirm="handleBatchDeleteTagConfirm"
     />
@@ -355,7 +368,7 @@
       </div>
     </div>
 
-    <!-- 标签格式刷：「覆盖粘贴」的二次确认（覆盖会清掉目标原有的标签与作者，且不可撤销） -->
+    <!-- 标签格式刷：「覆盖粘贴」的二次确认（覆盖会清掉目标原有的标签、作者与格式，且不可撤销） -->
     <div v-if="showPasteTagFormatConfirm" class="modal-overlay" @click="closePasteTagFormatConfirm">
       <div class="modal-content" @click.stop>
         <div class="modal-header">
@@ -365,12 +378,13 @@
         <div class="modal-body">
           <p>确定把刷子上的格式<strong>覆盖</strong>到 {{ pasteTagFormatPendingTargets.length }} 个视频上吗？</p>
           <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 10px;">
-            这些视频<strong>原有的标签与作者会被清空</strong>，换成刷子上的内容，且无法撤销。<br>
+            这些视频<strong>原有的标签、作者与格式会被清空</strong>，换成刷子上的内容，且无法撤销。<br>
             如果你想保留它们原有的标签，请改用「粘贴标签格式（合并）」。
           </p>
           <p v-if="tagFormatClipboard" style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 10px;">
             刷子上的内容 —— 标签：{{ tagFormatClipboard.tags.length ? tagFormatClipboard.tags.join('、') : '（空）' }}；
-            作者：{{ tagFormatClipboard.author.length ? tagFormatClipboard.author.join('、') : '（空）' }}
+            作者：{{ tagFormatClipboard.author.length ? tagFormatClipboard.author.join('、') : '（空）' }}；
+            格式：{{ tagFormatClipboard.format.length ? tagFormatClipboard.format.join('、') : '（空）' }}
           </p>
         </div>
         <div class="modal-footer">
@@ -453,7 +467,8 @@ import {
   readFormatField,
   writeFormatField,
   computeTagFormatPaste,
-  type TagFormatPasteMode
+  type TagFormatPasteMode,
+  type TagFormatSnapshot
 } from '../utils/videoTagFormat'
 // 视频页：主视图到底显示哪些视频（子树筛选池 → 收窄到当前层；纯函数）
 import { filterVisibleVideoItems } from '../utils/videoVisibility'
@@ -461,6 +476,7 @@ import { collectSearchTexts, matchesFuzzy } from '../utils/fuzzySearch'
 import {
   extractVideoFilePaths,
   pickSelectableEntries,
+  buildSelectAllIds,
   resolvePlaylistNaming,
   describePotPlayerNamedResult,
   describeClipboardResult
@@ -616,6 +632,25 @@ export default defineComponent({
     // 多选模式相关
     const isMultiSelectMode = ref(false)
     const selectedItems = ref<Set<string>>(new Set())
+
+    /**
+     * 「全选」状态（主人 2026-12-09 需求）。
+     *
+     * true 时，`selectedItems` **不是一次性快照**，而是「当前左栏筛选/搜索条件下的全部内容」
+     * 的实时投影：增减标签、改搜索词、换层级，选中集合都会跟着重算。
+     * 这样就不会再出现「全部 100 条、右上角却显示已选 400 条」的吊诡组合。
+     *
+     * 手动取消某一张卡 = 记进 `selectAllExcluded` 的差集（**不退出**全选状态），
+     * 所以「全选后排除几个再批量操作」也能用；换筛选后差集仍然生效。
+     */
+    const isSelectAllMode = ref(false)
+    const selectAllExcluded = ref<Set<any>>(new Set())
+
+    /** 退出全选状态（不动 selectedItems 本身） */
+    const resetSelectAllState = () => {
+      isSelectAllMode.value = false
+      selectAllExcluded.value = new Set()
+    }
     
     // 数据加载状态
     const isLoadingData = ref(false)
@@ -632,18 +667,33 @@ export default defineComponent({
     // 批量删除tag对话框相关
     const showBatchDeleteTagDialog = ref(false)
 
+    // 批量增删的字段：标签 / 作者 / 格式 共用同一套对话框与处理逻辑（2026-12-09）
+    // 视频页的「作者」「格式」都是入库的字符串数组字段，增删语义与标签完全一致，
+    // 所以这里只参数化「作用字段」，界面文案跟着字段变。
+    // 读写直接用 utils/videoTagFormat 的 readFormatField / writeFormatField（已兼容 ResourceField 包装）。
+    type BatchField = 'tags' | 'author' | 'format'
+    const BATCH_FIELD_LABELS: Record<BatchField, string> = { tags: '标签', author: '作者', format: '格式' }
+    const batchAddField = ref<BatchField>('tags')
+    const batchDeleteField = ref<BatchField>('tags')
+    const batchAddDialogTitle = computed(() => `批量增加${BATCH_FIELD_LABELS[batchAddField.value]}`)
+    const batchAddDialogLabel = computed(() => BATCH_FIELD_LABELS[batchAddField.value])
+    const batchAddDialogPlaceholder = computed(() => `输入${BATCH_FIELD_LABELS[batchAddField.value]}后按回车添加`)
+    const batchDeleteDialogTitle = computed(() => `批量删除${BATCH_FIELD_LABELS[batchDeleteField.value]}`)
+    const batchDeleteDialogLabel = computed(() => `要删除的${BATCH_FIELD_LABELS[batchDeleteField.value]}`)
+    const batchDeleteDialogPlaceholder = computed(() => `输入要删除的${BATCH_FIELD_LABELS[batchDeleteField.value]}后按回车添加`)
+
     // 批量删除确认对话框相关
     const showBatchDeleteConfirmDialog = ref(false)
 
     /**
      * 标签格式刷的「刷子」：右键一张视频卡「复制标签格式」后，把那张卡的
-     * 标签与作者存成纯数组快照。null = 刷子上还没取色。
+     * 标签、作者与格式存成纯数组快照。null = 刷子上还没取色。
      *
      * ⚠️ 必须存**快照**（普通数组），不能存那张卡的 item：
      *    存 item 等于存了 Vue 的响应式代理，源卡片以后一改，「刷子里的颜色」就跟着漂了。
      */
-    const tagFormatClipboard = ref<{ tags: string[], author: string[] } | null>(null)
-    /** 覆盖粘贴的二次确认（覆盖会清掉目标原有的标签/作者） */
+    const tagFormatClipboard = ref<TagFormatSnapshot | null>(null)
+    /** 覆盖粘贴的二次确认（覆盖会清掉目标原有的标签/作者/格式） */
     const showPasteTagFormatConfirm = ref(false)
     const pasteTagFormatPendingTargets = ref<any[]>([])
 
@@ -964,6 +1014,7 @@ export default defineComponent({
     const toggleMultiSelectMode = () => {
       isMultiSelectMode.value = !isMultiSelectMode.value
       if (!isMultiSelectMode.value) {
+        resetSelectAllState()
         selectedItems.value.clear()
       }
     }
@@ -975,6 +1026,17 @@ export default defineComponent({
     
     const toggleSelectItem = (item: any) => {
       const itemId = item.id?.value || item.id
+      // 全选状态：勾/取消勾 = 维护「差集」，不退出状态（这样计数永远 = 全部 − 手动取消）
+      if (isSelectAllMode.value) {
+        const nextExcluded = new Set<any>(selectAllExcluded.value)
+        if (nextExcluded.has(itemId)) {
+          nextExcluded.delete(itemId)
+        } else {
+          nextExcluded.add(itemId)
+        }
+        selectAllExcluded.value = nextExcluded
+        return
+      }
       if (selectedItems.value.has(itemId)) {
         selectedItems.value.delete(itemId)
       } else {
@@ -982,21 +1044,39 @@ export default defineComponent({
       }
     }
 
-    const handleBatchAddTag = () => {
+    /** 打开「批量增加 X」对话框（一个都没选时只提示，不弹空框） */
+    const openBatchAddFieldDialog = (field: BatchField) => {
       if (selectedItems.value.size === 0) {
-        notify.toast('warning', '批量增加tag', '请先选择要操作的项目')
+        notify.toast('warning', `批量增加${BATCH_FIELD_LABELS[field]}`, '请先选择要操作的项目')
         return
       }
+      batchAddField.value = field
       showBatchAddTagDialog.value = true
     }
+
+    /** 打开「批量删除 X」对话框 */
+    const openBatchDeleteFieldDialog = (field: BatchField) => {
+      if (selectedItems.value.size === 0) {
+        notify.toast('warning', `批量删除${BATCH_FIELD_LABELS[field]}`, '请先选择要操作的项目')
+        return
+      }
+      batchDeleteField.value = field
+      showBatchDeleteTagDialog.value = true
+    }
+
+    const handleBatchAddTag = () => openBatchAddFieldDialog('tags')
+    const handleBatchAddAuthor = () => openBatchAddFieldDialog('author')
+    const handleBatchAddFormat = () => openBatchAddFieldDialog('format')
 
     const closeBatchAddTagDialog = () => {
       showBatchAddTagDialog.value = false
     }
 
-    const handleBatchAddTagConfirm = async (tags: string[]) => {
-      if (tags.length === 0) {
-        notify.toast('warning', '批量增加tag', '请至少输入一个标签')
+    const handleBatchAddTagConfirm = async (values: string[]) => {
+      const field = batchAddField.value
+      const label = BATCH_FIELD_LABELS[field]
+      if (values.length === 0) {
+        notify.toast('warning', `批量增加${label}`, `请至少输入一个${label}`)
         return
       }
 
@@ -1005,29 +1085,25 @@ export default defineComponent({
 
       for (const itemId of selectedItems.value) {
         const item = items.value.find((i: any) => (i.id?.value || i.id) === itemId)
-        if (item) {
-          try {
-            const currentTags = BaseResources.extractPrimitiveValue(item.tags?.value ?? item.tags) || []
-            const newTags = [...new Set([...currentTags, ...tags])]
-            
-            if (item.tags && typeof item.tags === 'object' && 'value' in item.tags) {
-              item.tags.value = newTags
-            } else {
-              item.tags = newTags
-            }
-            successCount++
-          } catch (error) {
-            console.error(`[GenericResourceView] 批量增加tag失败: ${itemId}`, error)
-            failCount++
-          }
+        if (!item) continue
+        try {
+          const current = readFormatField(item, field)
+          const next = [...new Set([...current, ...values])]
+          writeFormatField(item, field, next)
+          successCount++
+        } catch (error) {
+          console.error(`[GenericResourceView] 批量增加${label}失败: ${itemId}`, error)
+          failCount++
         }
       }
 
       if (successCount > 0) {
         await saveData()
-        notify.toast('success', '批量增加tag', `成功为 ${successCount} 个项目添加标签${failCount > 0 ? `，${failCount} 个失败` : ''}`)
+        // 立刻重算左栏候选：不然刚加进去的作者 / 格式要等重新进页面才出现（2026-12-09）
+        refreshFilterData()
+        notify.toast('success', `批量增加${label}`, `成功为 ${successCount} 个项目添加${label}${failCount > 0 ? `，${failCount} 个失败` : ''}`)
       } else {
-        notify.toast('error', '批量增加tag', '添加失败')
+        notify.toast('error', `批量增加${label}`, '添加失败')
       }
 
       closeBatchAddTagDialog()
@@ -1132,24 +1208,28 @@ export default defineComponent({
       )
     }
 
-    /* ------------------------- 标签格式刷（复制标签+作者，刷到别的视频上） ------------------------- */
+    /* ------------------------- 标签格式刷（复制标签+作者+格式，刷到别的视频上） ------------------------- */
 
     /**
-     * 右键「复制标签格式」：把这张卡的标签 + 作者存到「刷子」上。
+     * 右键「复制标签格式」：把这张卡的标签 + 作者 + 格式存到「刷子」上。
      * 存的是快照（`readTagFormat` 返回普通数组），源卡片之后再改都不会影响已取下的颜色。
      * 纯逻辑与合并/覆盖的语义都在 utils/videoTagFormat.ts（有单测）。
      */
     const copyTagFormat = (item: any) => {
       const snapshot = readTagFormat(item)
       if (!snapshot) {
-        notify.toast('warning', '复制标签格式', '这张卡既没有标签也没有作者，没有可复制的内容')
+        notify.toast('warning', '复制标签格式', '这张卡的标签、作者、格式都是空的，没有可复制的内容')
         return
       }
-      tagFormatClipboard.value = { tags: [...snapshot.tags], author: [...snapshot.author] }
+      tagFormatClipboard.value = {
+        tags: [...snapshot.tags],
+        author: [...snapshot.author],
+        format: [...snapshot.format]
+      }
       notify.toast(
         'success',
         '已复制标签格式',
-        `标签 ${snapshot.tags.length} 个、作者 ${snapshot.author.length} 个已取到刷子上；` +
+        `标签 ${snapshot.tags.length} 个、作者 ${snapshot.author.length} 个、格式 ${snapshot.format.length} 个已取到刷子上；` +
           '再右键 1 个或多个视频，选「粘贴标签格式（合并）」或「（覆盖）」'
       )
     }
@@ -1197,7 +1277,8 @@ export default defineComponent({
         if (!target) continue
         const current = {
           tags: readFormatField(target, 'tags'),
-          author: readFormatField(target, 'author')
+          author: readFormatField(target, 'author'),
+          format: readFormatField(target, 'format')
         }
         const next = computeTagFormatPaste(current, clip, mode)
         if (!next.changed) {
@@ -1206,11 +1287,12 @@ export default defineComponent({
         }
         writeFormatField(target, 'tags', next.tags)
         writeFormatField(target, 'author', next.author)
+        writeFormatField(target, 'format', next.format)
         changed++
       }
 
       if (changed === 0) {
-        notify.toast('info', '粘贴标签格式', `${targets.length} 个视频的标签/作者已经是这个样子了，没有改动`)
+        notify.toast('info', '粘贴标签格式', `${targets.length} 个视频的标签/作者/格式已经是这个样子了，没有改动`)
         return
       }
 
@@ -1240,20 +1322,19 @@ export default defineComponent({
       await applyTagFormat(targets, 'overwrite')
     }
 
-    const handleBatchDeleteTag = () => {      if (selectedItems.value.size === 0) {
-        notify.toast('warning', '批量删除tag', '请先选择要操作的项目')
-        return
-      }
-      showBatchDeleteTagDialog.value = true
-    }
+    const handleBatchDeleteTag = () => openBatchDeleteFieldDialog('tags')
+    const handleBatchDeleteAuthor = () => openBatchDeleteFieldDialog('author')
+    const handleBatchDeleteFormat = () => openBatchDeleteFieldDialog('format')
 
     const closeBatchDeleteTagDialog = () => {
       showBatchDeleteTagDialog.value = false
     }
 
-    const handleBatchDeleteTagConfirm = async (tags: string[]) => {
-      if (tags.length === 0) {
-        notify.toast('warning', '批量删除tag', '请至少输入一个标签')
+    const handleBatchDeleteTagConfirm = async (values: string[]) => {
+      const field = batchDeleteField.value
+      const label = BATCH_FIELD_LABELS[field]
+      if (values.length === 0) {
+        notify.toast('warning', `批量删除${label}`, `请至少输入一个${label}`)
         return
       }
 
@@ -1262,29 +1343,24 @@ export default defineComponent({
 
       for (const itemId of selectedItems.value) {
         const item = items.value.find((i: any) => (i.id?.value || i.id) === itemId)
-        if (item) {
-          try {
-            const currentTags = BaseResources.extractPrimitiveValue(item.tags?.value ?? item.tags) || []
-            const newTags = currentTags.filter((tag: string) => !tags.includes(tag))
-            
-            if (item.tags && typeof item.tags === 'object' && 'value' in item.tags) {
-              item.tags.value = newTags
-            } else {
-              item.tags = newTags
-            }
-            successCount++
-          } catch (error) {
-            console.error(`[GenericResourceView] 批量删除tag失败: ${itemId}`, error)
-            failCount++
-          }
+        if (!item) continue
+        try {
+          const current = readFormatField(item, field)
+          const next = current.filter((entry: string) => !values.includes(entry))
+          writeFormatField(item, field, next)
+          successCount++
+        } catch (error) {
+          console.error(`[GenericResourceView] 批量删除${label}失败: ${itemId}`, error)
+          failCount++
         }
       }
 
       if (successCount > 0) {
         await saveData()
-        notify.toast('success', '批量删除tag', `成功从 ${successCount} 个项目删除标签${failCount > 0 ? `，${failCount} 个失败` : ''}`)
+        refreshFilterData()
+        notify.toast('success', `批量删除${label}`, `成功从 ${successCount} 个项目删除${label}${failCount > 0 ? `，${failCount} 个失败` : ''}`)
       } else {
-        notify.toast('error', '批量删除tag', '删除失败')
+        notify.toast('error', `批量删除${label}`, '删除失败')
       }
 
       closeBatchDeleteTagDialog()
@@ -1316,6 +1392,7 @@ export default defineComponent({
         await saveData()
         notify.toast('success', '批量删除文件', `成功删除 ${deleteCount} 个项目`)
 
+        resetSelectAllState()
         selectedItems.value.clear()
         isMultiSelectMode.value = false
       } catch (error) {
@@ -1335,12 +1412,22 @@ export default defineComponent({
             return [
               { key: 'batchAddTag', icon: '🏷️', label: '批量增加tag' },
               { key: 'batchDeleteTag', icon: '🏷️', label: '批量删除tag' },
+              // 作者 / 格式（2026-12-09）：都是入库的字符串数组字段，收录的记录即使文件丢了也能批量归类
+              { key: 'batchAddAuthor', icon: '✍️', label: '批量增加作者' },
+              { key: 'batchDeleteAuthor', icon: '✍️', label: '批量删除作者' },
+              { key: 'batchAddFormat', icon: '🗂️', label: '批量增加格式' },
+              { key: 'batchDeleteFormat', icon: '🗂️', label: '批量删除格式' },
               { key: 'batchRemoveRecords', icon: '🗑️', label: '批量移除记录（磁盘文件不动）' }
             ]
           }
           return [
             { key: 'batchAddTag', icon: '🏷️', label: '批量增加tag' },
             { key: 'batchDeleteTag', icon: '🏷️', label: '批量删除tag' },
+            // 作者 / 格式批量入口（2026-12-09）：与批量 tag 同一套对话框，只换作用字段
+            { key: 'batchAddAuthor', icon: '✍️', label: '批量增加作者' },
+            { key: 'batchDeleteAuthor', icon: '✍️', label: '批量删除作者' },
+            { key: 'batchAddFormat', icon: '🗂️', label: '批量增加格式' },
+            { key: 'batchDeleteFormat', icon: '🗂️', label: '批量删除格式' },
             { key: 'pasteTagFormatMerge', icon: '🖌️', label: '粘贴标签格式（合并）' },
             { key: 'pasteTagFormatOverwrite', icon: '🖌️', label: '粘贴标签格式（覆盖）…' },
             { key: 'batchGrabCover', icon: '🎬', label: '批量抽帧设为封面' },
@@ -2556,6 +2643,11 @@ export default defineComponent({
 
     contextMenuHandlers.batchAddTag = () => handleBatchAddTag()
     contextMenuHandlers.batchDeleteTag = () => handleBatchDeleteTag()
+    // 作者 / 格式的批量入口（2026-12-09）：复用批量 tag 的对话框与写库路径
+    contextMenuHandlers.batchAddAuthor = () => handleBatchAddAuthor()
+    contextMenuHandlers.batchDeleteAuthor = () => handleBatchDeleteAuthor()
+    contextMenuHandlers.batchAddFormat = () => handleBatchAddFormat()
+    contextMenuHandlers.batchDeleteFormat = () => handleBatchDeleteFormat()
     // 标签格式刷：复制只在单张卡上出现；粘贴在单张 / 多选下都能用
     // （多选时刷的是 selectedItems，单选时刷的是右键的那一张 —— 见 resolveFormatTargets）
     contextMenuHandlers.copyTagFormat = (item: any) => copyTagFormat(item)
@@ -2572,6 +2664,7 @@ export default defineComponent({
       }
       if (!(await confirmRemoveRecords(targets.length))) return
       const removed = await videoLib.removeRecords(targets)
+      resetSelectAllState()
       selectedItems.value.clear()
       isMultiSelectMode.value = false
       refreshFilterData()
@@ -3601,25 +3694,53 @@ export default defineComponent({
     )
     const selectableFilteredCount = computed(() => selectableFilteredItems.value.length)
 
-    /** 全选：自动进多选模式，并把当前筛选结果一次性勾上 */
+    /**
+     * 把「全选状态」重新投影到 selectedItems：
+     *   选中集合 = 当前可全选条目 − 手动取消的差集。
+     * 由 watch 在「筛选结果 / 搜索词 / 层级 / 差集」变化时自动调用。
+     */
+    const syncSelectAllSelection = () => {
+      if (!isSelectAllMode.value) return
+      selectedItems.value = buildSelectAllIds(selectableFilteredItems.value, selectAllExcluded.value)
+    }
+
+    // 全选状态：筛选/搜索/层级一变就重算选中集合（这就是「跟随筛选轮转」的实现）
+    watch([selectableFilteredItems, selectAllExcluded], syncSelectAllSelection)
+
+    /**
+     * 全选按钮：进入 / 退出「全选状态」。
+     *
+     * - 进入：自动进多选模式，选中集合 = 当前筛选结果（跨分页），之后随筛选实时轮转；
+     * - 已在全选状态时再点一次 = 取消全选（清空选择、退出状态）。
+     * 手动勾掉某张卡只记差集，**不会**退出这个状态。
+     */
     const handleSelectAllFiltered = () => {
+      if (isSelectAllMode.value) {
+        handleClearSelection()
+        return
+      }
       const list = selectableFilteredItems.value
       if (list.length === 0) {
         notify.toast('warning', '全选', isVideoPage.value ? '当前筛选结果里没有可以处理的视频' : '当前筛选结果里没有可以处理的游戏')
         return
       }
       isMultiSelectMode.value = true
-      const next = new Set<any>()
-      for (const item of list) next.add(item.id?.value || item.id)
-      selectedItems.value = next
+      isSelectAllMode.value = true
+      selectAllExcluded.value = new Set()
+      syncSelectAllSelection()
       const unit = isVideoPage.value ? '个视频' : '个游戏'
       const tail = isVideoPage.value ? '不含丢失的文件' : '不含磁盘上已丢失的资源'
-      notify.toast('success', '已全选筛选结果', `已选中 ${next.size} ${unit}（跨分页，${tail}）`)
+      notify.toast(
+        'success',
+        '已进入全选状态',
+        `当前选中 ${selectedItems.value.size} ${unit}（跨分页，${tail}）；之后增减筛选/搜索会跟着自动变，手动取消的卡片会一直排除在外`
+      )
     }
 
-    /** 清空选择（留在多选模式里，方便重新框选） */
+    /** 清空选择（留在多选模式里，方便重新框选）；顺手退出全选状态 */
     const handleClearSelection = () => {
       const count = selectedItems.value.size
+      resetSelectAllState()
       selectedItems.value = new Set<any>()
       if (count > 0) notify.toast('success', '已取消选择', `取消了 ${count} 个${isVideoPage.value ? '视频' : '游戏'}的选择`)
     }
@@ -4008,6 +4129,8 @@ export default defineComponent({
       // 多选模式相关
       isMultiSelectMode,
       selectedItems,
+      // 全选状态（2026-12-09）：true = 选中集合跟随当前筛选结果实时轮转
+      isSelectAllMode,
       toggleMultiSelectMode,
       isItemSelected,
       toggleSelectItem,
@@ -4018,8 +4141,11 @@ export default defineComponent({
       batchImportDialogRef,
       closeBatchImportDialog,
       handleBatchImportConfirm,
-      // 批量增加tag对话框相关
+      // 批量增加tag对话框相关（对话框已被「标签 / 作者 / 格式」共用，2026-12-09）
       showBatchAddTagDialog,
+      batchAddDialogTitle,
+      batchAddDialogLabel,
+      batchAddDialogPlaceholder,
       closeBatchAddTagDialog,
       handleBatchAddTagConfirm,
       // 标签格式刷（复制标签+作者 → 合并/覆盖粘贴到 1 张或多张卡）
@@ -4038,8 +4164,11 @@ export default defineComponent({
       handleRandomPlaySelected,
       // 全局「使用最新截图作为封面」
       handleBatchLatestScreenshotCover,
-      // 批量删除tag对话框相关
+      // 批量删除tag对话框相关（同上，共用）
       showBatchDeleteTagDialog,
+      batchDeleteDialogTitle,
+      batchDeleteDialogLabel,
+      batchDeleteDialogPlaceholder,
       closeBatchDeleteTagDialog,
       handleBatchDeleteTagConfirm,
       // 批量删除确认对话框相关
@@ -4124,7 +4253,11 @@ export default defineComponent({
       handleEmptyStateAction: handleEmptyStateActionImpl,
       // 批量操作相关（必须在 ...resourcePage 之后，以覆盖 resourcePage 中的 contextMenuItems）
       handleBatchAddTag,
+      handleBatchAddAuthor,
+      handleBatchAddFormat,
       handleBatchDeleteTag,
+      handleBatchDeleteAuthor,
+      handleBatchDeleteFormat,
       handleBatchDelete,
       contextMenuItems,
       // 明确声明方法，确保 TypeScript 能正确识别
@@ -4648,6 +4781,12 @@ export default defineComponent({
   }
 }
 
+/* 全选状态的小提示（2026-12-09）：让主人一眼看出"已选数会跟着筛选变" */
+.game-selection-mode {
+  color: var(--accent-color, #66c0f4);
+  font-size: 0.78rem;
+}
+
 .game-selection-actions {
   display: flex;
   align-items: center;
@@ -4676,6 +4815,13 @@ export default defineComponent({
     &:hover {
       background: rgba(102, 192, 244, 0.12);
     }
+  }
+
+  /* 全选状态：按钮保持高亮，提示"再点一次可取消"（2026-12-09） */
+  &.is-active {
+    color: var(--accent-color, #66c0f4);
+    border-color: rgba(102, 192, 244, 0.6);
+    background: rgba(102, 192, 244, 0.12);
   }
 }
 
@@ -4787,6 +4933,13 @@ export default defineComponent({
     &:hover {
       background: rgba(239, 68, 68, 0.12);
     }
+  }
+
+  /* 全选状态：保持高亮，再点一次 = 取消全选（2026-12-09） */
+  &.is-on {
+    color: var(--accent-color, #66c0f4);
+    border-color: rgba(102, 192, 244, 0.6);
+    background: rgba(102, 192, 244, 0.12);
   }
 }
 
