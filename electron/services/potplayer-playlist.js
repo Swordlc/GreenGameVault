@@ -1,14 +1,9 @@
 /**
  * @module PotPlayerPlaylist
- * @description 把一批视频文件交给 **PotPlayer 的播放列表**（主人 2026-10-10 需求）。
+ * @description 把一批视频文件**写成一个 PotPlayer 能认的 `.dpl` 播放列表文件**。
  *
- * 背景：视频页目前只是「文件分类查看器」，选中一个标签后想连着看这一批，
- * 只能一个个拖进播放器。这个模块负责把那批文件**写成 PotPlayer 能认的播放列表**。
- *
- * ---------------------------------------------------------------------------
- * 为什么不走 IPC：官方 `InternalSimpleCmd.h` 里**只有查询类**命令
- * （音量 / 总时长 / 当前时长 / 播放状态 / 当前文件名 —— 见 tools/potstats/src/PotIpc.cs），
- * 没有任何"往播放列表里加东西"的指令。所以只能写文件 + 命令行参数。
+ * 2026-12-12 起口径收敛：**只生成播放列表文件，不启动/接管 PotPlayer**。
+ * 之前那条「写完顺手交给 PotPlayer（`/add /current` 追加）」的链路已按主人要求删除。
  *
  * ---------------------------------------------------------------------------
  * `.dpl` 格式（2026-10-10 从本机 PotPlayer 26.08.19.0 的 `Playlist\*.dpl` 实测解出）：
@@ -25,30 +20,11 @@
  * 那些是"上次播到哪"的残留，不是加载列表的必需项 —— 本模块只写必需项。
  *
  * ---------------------------------------------------------------------------
- * 投放方式：**只走"写具名列表 + 交给 PotPlayer"这一条**（2026-10-10 真机实测后的决定）
+ * 文件放哪：`<PotPlayer 安装目录>\Playlist\<列表名>.dpl`
  *
- *   1. `named`  —— 在 `<安装目录>\Playlist\GGV-<标签>.dpl` 写一份**具名列表**。
- *                  PotPlayer 的播放列表菜单里直接可见，重启不丢，可原地刷新。
- *                  交给它时只传这**一个**路径参数（几百个中文长路径拼命令行会爆长度上限）。
- *
- *   2. ~~覆盖默认列表文件 `<安装目录>\Playlist\<exe名>.dpl`~~ —— **实测不通，已淘汰**：
- *      那份默认列表是 PotPlayer 的**输出**，不是输入。实测（`.temp/ggv-potplayer-probe-20261010/`）：
- *
- *        | 实验 | 做法 | 关闭后默认列表 |
- *        | --- | --- | --- |
- *        | 控制 | 显式打开 A.mp4 | [F,E,D,C,B,A] ← 证明退出时会写、且会把同目录文件一起加进来 |
- *        | P3 | 先写 [B,C,D] 进默认列表 → 无参数启动 → /add E | **只有 [E]** ← 启动时根本没读那份文件 |
- *        | P1 | 把 .dpl 当参数传给它 | [C,D,E] ← 列表内容被正确加载 |
- *        | 追加性 | 列表里先有 G → 再传 .dpl | [G,C,D,E] ← **追加**，不顶掉已有的 |
- *
- *      原因是它自己的设置 `HKCU\...\PotPlayerMini64\Settings\SavePlayList = 0`（不恢复上次列表）。
- *      所以"覆盖默认列表"这件事在命令行层面**做不到**，也就没有留在代码里假装能做。
- *
- * 于是本模块对外只有一句话：**写一份具名 .dpl，然后把它的路径交给 PotPlayer（追加）。**
- *
- * 命令行参数说明（`<安装目录>\CmdLine64.txt`，官方原文）：
- *   `/add`  : 添加到播放列表的最底位置      `/current` : 在已运行的播放器里打开
- *   `/new`  : 用新的播放器实例打开          `/current` 与 `/new` 都会忽略"禁止多重执行"选项
+ * PotPlayer 的播放列表菜单直接读这个目录，所以写完就能在它的列表里看到，
+ * 重启不丢、可原地刷新（同一批标签重复生成 = 覆盖同一份文件）。
+ * **本模块不会启动 PotPlayer，也不会把路径交给它。**
  */
 
 const fs = require('fs')
@@ -59,8 +35,11 @@ const { execFile } = require('child_process')
 /** `.dpl` 魔数（首行） */
 const DPL_HEADER = 'DAUMPLAYLIST'
 
-/** GGV 生成的具名列表统一前缀 —— 与主人手做的 `1.SexDance.dpl` 那批区分开 */
-const NAMED_PLAYLIST_PREFIX = 'GGV-'
+/** 生成的播放列表名最长字数（主人 2026-12-12：标签尽可能全显示，超过 20 字截断） */
+const PLAYLIST_NAME_MAX_LENGTH = 20
+
+/** 多个标签之间的分隔符（文件名安全，PotPlayer 里看着也自然） */
+const TAG_SEPARATOR = '、'
 
 /** 播放列表子目录名（PotPlayer 固定用它） */
 const PLAYLIST_DIR_NAME = 'Playlist'
@@ -102,28 +81,34 @@ function sanitizePlaylistName(raw, maxLength = 80) {
 /**
  * 由「当前筛选用的标签」推出播放列表文件名。
  *
- * 主人 2026-10-10 定的默认：**自动用标签名**（`GGV-拔作.dpl`），重复执行＝原地刷新同一份。
- * 多个标签时用 `等N个` 收尾，避免文件名长到没法看；没有标签（只有搜索词）时用兜底名。
+ * 主人 2026-12-12 定的口径：
+ *   - **不再加 `GGV-` 前缀**（列表名干干净净，就是标签本身）；
+ *   - 多个标签时**尽可能全列出来**（用 `、` 连接），不再收成「第一个等 N 个」；
+ *   - 整个名字超过 **20 字**就截断，免得文件名长到没法看。
+ * 没有标签（只有搜索词 / 什么都没筛）时用兜底名。
  *
  * @param {string[]} tagNames 当前 include 的标签
  * @param {string} [fallback='视频'] 无标签时的兜底词（例如「搜索结果」）
- * @returns {string} 例如 `GGV-拔作.dpl`
+ * @returns {string} 例如 `拔作、3D.dpl`
  */
 function buildNamedPlaylistFileName(tagNames, fallback = '视频') {
+  const maxLength = PLAYLIST_NAME_MAX_LENGTH
   const tags = (Array.isArray(tagNames) ? tagNames : [])
-    .map(tag => sanitizePlaylistName(tag, 30))
+    .map(tag => sanitizePlaylistName(tag, maxLength))
     .filter(Boolean)
 
-  let stem
-  if (tags.length === 0) {
-    stem = sanitizePlaylistName(fallback, 40) || '视频'
-  } else if (tags.length === 1) {
-    stem = tags[0]
-  } else {
-    stem = `${tags[0]}等${tags.length}个`
-  }
+  const raw = tags.length > 0
+    ? tags.join(TAG_SEPARATOR)
+    : (sanitizePlaylistName(fallback, maxLength) || '视频')
 
-  return `${NAMED_PLAYLIST_PREFIX}${stem}.dpl`
+  // 截断后若正好停在分隔符/空格上，把它一起去掉（否则会出现「A、B、.dpl」这种尾巴）
+  let stem = raw.trim()
+  if (stem.length > maxLength) {
+    stem = stem.slice(0, maxLength).replace(/[、,，\s]+$/, '').trim()
+  }
+  if (!stem) stem = '视频'
+
+  return `${stem}.dpl`
 }
 
 /**
@@ -448,7 +433,6 @@ async function getInfo(explicitPath) {
     ...install,
     running: processes.length > 0,
     runningCount: processes.length,
-    namedPlaylistPrefix: NAMED_PLAYLIST_PREFIX,
     defaultPlaylistExists: Boolean(install.defaultPlaylistPath && fs.existsSync(install.defaultPlaylistPath))
   }
 }
@@ -495,47 +479,9 @@ function writePlaylistFile(targetPath, files, options = {}) {
   }
 }
 
-/**
- * 把写好的具名列表交给 PotPlayer —— 它会被**追加**到当前播放列表末尾（实测确认）。
- *
- * 只传**一个**参数：命令行长度限制（约 32K 字符）在几百个中文长路径面前是真实约束，
- * 而传 1 个 `.dpl` 永远不会超长。`/add` 是官方语义「添加到播放列表的最底位置」。
- *
- * 列表为空时（PotPlayer 的默认状态：`SavePlayList=0`，开机不恢复上次列表）
- * 这一步就等于"新建这份播放列表"。
- *
- * @param {string} exePath
- * @param {string} dplPath
- * @returns {Promise<{ ok: boolean, message?: string, args?: string[] }>}
- */
-async function openPlaylistInPotPlayer(exePath, dplPath) {
-  const exe = String(exePath || '').trim()
-  const dpl = String(dplPath || '').trim()
-  if (!exe || !dpl) return { ok: false, message: '缺少 PotPlayer 或播放列表路径' }
-  if (!fs.existsSync(exe)) return { ok: false, message: `找不到 PotPlayer：${exe}` }
-  if (!fs.existsSync(dpl)) return { ok: false, message: `找不到播放列表：${dpl}` }
-
-  // `/current` = 交给**已经在跑**的那个实例（忽略"禁止多重执行"设置）；
-  // 没在跑时它自己会启动一个，不必我们判断。
-  const args = [dpl, '/add', '/current']
-
-  return new Promise(resolve => {
-    try {
-      const child = execFile(exe, args, { windowsHide: false, timeout: 15000 }, error => {
-        // PotPlayer 是"转发给已运行实例后自己退出"的模型，非 0 退出码在这里不代表失败；
-        // 真正的判据是列表文件有没有被它吃进去（真机实测见模块头部表格）。
-        resolve({ ok: true, args, message: error ? error.message : undefined })
-      })
-      child.unref?.()
-    } catch (error) {
-      resolve({ ok: false, message: error.message || String(error), args })
-    }
-  })
-}
-
 module.exports = {
   DPL_HEADER,
-  NAMED_PLAYLIST_PREFIX,
+  PLAYLIST_NAME_MAX_LENGTH,
   PLAYLIST_DIR_NAME,
   sanitizePlaylistName,
   buildNamedPlaylistFileName,
@@ -546,6 +492,5 @@ module.exports = {
   resolveInstall,
   getInfo,
   writePlaylistFile,
-  openPlaylistInPotPlayer,
   _internal: { exeFromSeed, findExeInDir, decodeBuffer, runCapture }
 }

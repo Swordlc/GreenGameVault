@@ -5,7 +5,8 @@
  * 而且主人看不到中间过程 —— 所以格式、命名、路径解析这些"确定性"的部分全部钉死在这里：
  *
  *   - `.dpl` 必须是 **UTF-8 BOM + CRLF + DAUMPLAYLIST 头 + N*file*<路径>**（实测自 PotPlayer 26.08.19.0）
- *   - 具名列表名默认取标签名（`GGV-拔作.dpl`），非法字符要收拾掉，重复执行＝原地刷新
+ *   - 列表名默认取标签名（**不带 `GGV-` 前缀**；多个标签尽量全列，整名超 20 字截断），
+ *     非法字符要收拾掉，重复执行＝原地刷新同一份列表
  *   - 「磁盘上已经丢失的文件」必须被剔除，不能写进播放列表
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
@@ -65,17 +66,33 @@ describe('parseDplPaths：写出去的能读回来（探针复查用）', () => 
 })
 
 describe('sanitizePlaylistName / buildNamedPlaylistFileName：命名', () => {
-  it('单个标签 → GGV-<标签>.dpl', () => {
-    expect(potPlayer.buildNamedPlaylistFileName(['拔作'])).toBe('GGV-拔作.dpl')
+  it('单个标签 → <标签>.dpl（不再带 GGV- 前缀）', () => {
+    expect(potPlayer.buildNamedPlaylistFileName(['拔作'])).toBe('拔作.dpl')
   })
 
-  it('多个标签 → GGV-<第一个>等N个.dpl（不堆一长串）', () => {
-    expect(potPlayer.buildNamedPlaylistFileName(['拔作', '3D', '口交'])).toBe('GGV-拔作等3个.dpl')
+  it('多个标签 → 用「、」全部列出来，不再收成"第一个等N个"', () => {
+    expect(potPlayer.buildNamedPlaylistFileName(['拔作', '3D', '口交'])).toBe('拔作、3D、口交.dpl')
   })
 
-  it('没有标签 → 用兜底名（搜索 / 全部）', () => {
-    expect(potPlayer.buildNamedPlaylistFileName([], '搜索-口交')).toBe('GGV-搜索-口交.dpl')
-    expect(potPlayer.buildNamedPlaylistFileName([])).toBe('GGV-视频.dpl')
+  it('整名超过 20 字截断（标签尽可能全显示，但列表名不能长到没法看）', () => {
+    const a = 'A'.repeat(15)
+    const b = 'B'.repeat(15)
+    expect(potPlayer.buildNamedPlaylistFileName([a, b])).toBe(`${'A'.repeat(15)}、${'B'.repeat(4)}.dpl`)
+  })
+
+  it('截断正好落在分隔符上时，把尾巴的分隔符去掉', () => {
+    const a = 'A'.repeat(19)
+    expect(potPlayer.buildNamedPlaylistFileName([a, 'B'])).toBe(`${a}.dpl`)
+    expect(potPlayer.buildNamedPlaylistFileName([a, 'B']).length).toBe('A'.repeat(19).length + 4)
+  })
+
+  it('单个标签本身就超 20 字 → 整名截到 20 字', () => {
+    expect(potPlayer.buildNamedPlaylistFileName(['あ'.repeat(30)])).toBe(`${'あ'.repeat(20)}.dpl`)
+  })
+
+  it('没有标签 → 用兜底名（搜索 / 全部），同样不超过 20 字', () => {
+    expect(potPlayer.buildNamedPlaylistFileName([], '搜索-口交')).toBe('搜索-口交.dpl')
+    expect(potPlayer.buildNamedPlaylistFileName([])).toBe('视频.dpl')
   })
 
   it('Windows 非法字符被换成下划线，收尾的点与空格被去掉', () => {
@@ -90,7 +107,7 @@ describe('sanitizePlaylistName / buildNamedPlaylistFileName：命名', () => {
   })
 
   it('标签全是非法字符时不会产出空文件名', () => {
-    expect(potPlayer.buildNamedPlaylistFileName(['***'], '全部视频')).toBe('GGV-___.dpl')
+    expect(potPlayer.buildNamedPlaylistFileName(['***'], '全部视频')).toBe('___.dpl')
   })
 })
 
@@ -114,7 +131,7 @@ describe('collectExistingFiles：丢失的文件必须剔除', () => {
 
 describe('writePlaylistFile：落盘', () => {
   it('目录不存在会自动建，写完后能解析回来', () => {
-    const target = path.join(tmpDir, 'Playlist', 'GGV-测试.dpl')
+    const target = path.join(tmpDir, 'Playlist', '测试.dpl')
     const files = ['E:\\a\\1.mp4', 'E:\\a\\2.mp4']
     const result = potPlayer.writePlaylistFile(target, files)
 

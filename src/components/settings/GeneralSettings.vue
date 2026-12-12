@@ -118,7 +118,7 @@
         @browse="handleSaveDataBrowse"
       />
 
-      <!-- PotPlayer 路径：「视频」页把选中视频加入播放列表时要用。
+      <!-- PotPlayer 路径：「视频」页生成播放列表文件（.dpl）时要用它的 Playlist 目录。
            留空 = 自动探测（注册表卸载项 / 正在运行的进程）；探测不到才需要在这里手填。 -->
       <SettingFilePicker
         :title="$t('settings.potPlayer.title')"

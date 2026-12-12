@@ -42,7 +42,7 @@
   },
   "potPlayer": {
     "title": "PotPlayer 路径",
-    "description": "「视频」页把选中的视频加入 PotPlayer 播放列表时要用。留空自动探测（注册表 / 正在运行的进程）",
+    "description": "「视频」页生成 PotPlayer 播放列表文件（.dpl）时，需要知道它装在哪（会写进它的 Playlist 目录）。留空自动探测（注册表 / 正在运行的进程）",
     "placeholder": "留空自动探测；也可手填 PotPlayerMini64.exe 的完整路径"
   },
   "minimizeToTray": {

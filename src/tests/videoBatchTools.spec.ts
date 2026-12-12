@@ -4,7 +4,8 @@
  * 三个要点：
  *   - **全选口径**：当前筛选/搜索命中的全部（跨分页），但**排除磁盘上已丢失的记录** ——
  *     否则主人会"全选 300 个、实际只有 280 个能播"，而且看不出为什么。
- *   - **命名依据**：默认取左栏选中的标签名（`GGV-拔作.dpl`），没有标签时用搜索词/兜底词。
+ *   - **命名依据**：默认取左栏选中的标签名（不带 GGV- 前缀，多个标签尽量全列、超 20 字截断），
+ *     没有标签时用搜索词/兜底词。
  *   - **提示文案**：必须明确告诉主人"下一步去哪按 Ctrl+V"，这是复制功能存在的意义；
  *     失败时也要如实说失败，不许把"没找到 PotPlayer"说成成功。
  */
@@ -129,43 +130,37 @@ describe('resolvePlaylistNaming：播放列表命名依据', () => {
     expect(resolvePlaylistNaming(null, '')).toEqual({ tagNames: [], fallbackName: '全部视频' })
   })
 
-  it('空白标签被剔掉（避免生成 "GGV- .dpl"）', () => {
+  it('空白标签被剔掉（避免生成只有分隔符的列表名）', () => {
     expect(resolvePlaylistNaming({ include: ['  ', ''] } as any, '').tagNames).toEqual([])
   })
 })
 
 describe('describePotPlayerNamedResult：播放列表的提示', () => {
-  it('已交给 PotPlayer → 说清数量、文件名，并点明是"追加"', () => {
-    const toast = describePotPlayerNamedResult({ ok: true, count: 300, fileName: 'GGV-拔作.dpl', opened: true })
-    expect(toast.type).toBe('success')
-    expect(toast.message).toContain('300')
-    expect(toast.message).toContain('GGV-拔作.dpl')
-    expect(toast.message).toContain('交给 PotPlayer')
-    expect(toast.message).toContain('追加')
-  })
-
-  it('只生成文件 → 告诉主人文件在哪、怎么用', () => {
+  it('生成成功 → 说清数量、文件名与位置（2026-12-12 起不再有"交给 PotPlayer"那一步）', () => {
     const toast = describePotPlayerNamedResult({
       ok: true,
-      count: 5,
-      fileName: 'GGV-a.dpl',
-      path: 'D:\\PotPlayer64\\Playlist\\GGV-a.dpl',
-      opened: false
+      count: 300,
+      fileName: '拔作.dpl',
+      path: 'D:\\PotPlayer64\\Playlist\\拔作.dpl'
     })
-    expect(toast.message).toContain('D:\\PotPlayer64\\Playlist\\GGV-a.dpl')
+    expect(toast.type).toBe('success')
+    expect(toast.title).toBe('已生成播放列表文件')
+    expect(toast.message).toContain('300')
+    expect(toast.message).toContain('拔作.dpl')
+    expect(toast.message).toContain('D:\\PotPlayer64\\Playlist\\拔作.dpl')
     expect(toast.message).toContain('在 PotPlayer 的播放列表里打开')
-    // 没交给它就不能说交给它了
     expect(toast.message).not.toContain('已交给')
   })
 
   it('跳过丢失文件时说清跳了几个', () => {
-    const toast = describePotPlayerNamedResult({ ok: true, count: 10, fileName: 'GGV-a.dpl', missingCount: 2 })
+    const toast = describePotPlayerNamedResult({ ok: true, count: 10, fileName: '拔作.dpl', missingCount: 2 })
     expect(toast.message).toContain('跳过 2 个')
   })
 
   it('失败 → 如实报错，不粉饰', () => {
     const toast = describePotPlayerNamedResult({ ok: false, message: '没有找到 PotPlayer：请在设置里指定' })
     expect(toast.type).toBe('error')
+    expect(toast.title).toBe('生成播放列表失败')
     expect(toast.message).toContain('没有找到 PotPlayer')
   })
 

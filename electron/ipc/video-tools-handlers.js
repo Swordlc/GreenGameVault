@@ -1,15 +1,16 @@
 /**
  * @module VideoToolsHandlers
- * @description 「视频页 › 多选批量」的两个新工具的 IPC 层（主人 2026-10-10 需求）：
+ * @description 「视频页 › 多选批量」的两个工具的 IPC 层：
  *
- * 1. **加入 PotPlayer 播放列表** —— 写一份具名 `.dpl` 并交给 PotPlayer（追加到它当前列表末尾），
+ * 1. **生成 PotPlayer 播放列表文件** —— 写一份 `.dpl` 到 PotPlayer 的 `Playlist\` 目录
+ *    （2026-12-12 起只生成文件，**不启动、不接管 PotPlayer**），
  *    见 `electron/services/potplayer-playlist.js`。
  * 2. **复制文件到剪贴板** —— 等同在资源管理器按 Ctrl+C，GGV 不碰文件本体，
  *    见 `electron/services/clipboard-files.js`。
  *
  * IPC 处理器:
- * - `potplayer-info`           : 探测安装位置 / 是否在运行 / 默认列表文件
- * - `potplayer-write-playlist` : 把选中的视频写进具名播放列表（可顺带交给 PotPlayer）
+ * - `potplayer-info`           : 探测安装位置（设置页显示"当前自动探测到…"用）
+ * - `potplayer-write-playlist` : 把选中的视频写进一份播放列表文件
  * - `clipboard-copy-files`     : 把选中的文件放进剪贴板，等主人去目标文件夹粘贴
  * - `clipboard-read-files`     : 回读剪贴板里的文件列表（自检 / 诊断）
  */
@@ -63,17 +64,16 @@ function registerIpcHandlers(ipcMain) {
   })
 
   /**
-   * 把选中的视频写进一份**具名播放列表**，并（可选）交给 PotPlayer。
+   * 把选中的视频写进一份**播放列表文件**（`.dpl`）。
    *
-   * 只做这一件事：~~覆盖默认列表~~那条路已用真机实测淘汰（默认列表文件是 PotPlayer 的
-   * 输出、不是输入，它启动时根本不读），详见 electron/services/potplayer-playlist.js 头部表格。
+   * 只做这一件事：写出文件就结束 —— **不启动 PotPlayer、不往它当前列表里追加**。
+   * （2026-12-12 按主人要求删掉了「加入 PotPlayer 播放列表」那条链路。）
    *
    * 入参: {
    *   files: string[],        视频绝对路径
-   *   tagNames?: string[],    命名依据（用第一个标签，多个收成"等N个"）
+   *   tagNames?: string[],    命名依据（多个标签用「、」连接，整名超过 20 字截断）
    *   fallbackName?: string,  没有标签时的兜底名（如「搜索-xx」/「全部视频」）
    *   exePath?: string,       设置里手填的 PotPlayer 路径（留空则读库里的设置/自动探测）
-   *   open?: boolean,         写完是否交给 PotPlayer（/add 追加到它当前列表末尾）
    * }
    */
   ipcMain.handle('potplayer-write-playlist', async (event, payload = {}) => {
@@ -94,19 +94,9 @@ function registerIpcHandlers(ipcMain) {
 
       const fileName = potPlayer.buildNamedPlaylistFileName(payload.tagNames, payload.fallbackName || '视频')
       const target = require('path').join(install.playlistDir, fileName)
-      // backup：主人可能在 PotPlayer 里手工调过这份 GGV 列表的顺序，覆盖前留一份到临时目录
+      // backup：主人可能在 PotPlayer 里手工调过这份列表的顺序，覆盖前留一份到临时目录
       const written = potPlayer.writePlaylistFile(target, files, { backup: true })
       if (!written.ok) return { ok: false, message: written.message }
-
-      const running = await potPlayer.listPotPlayerProcesses()
-
-      let opened = false
-      let openMessage
-      if (payload.open) {
-        const openResult = await potPlayer.openPlaylistInPotPlayer(install.exePath, target)
-        opened = Boolean(openResult.ok)
-        openMessage = openResult.ok ? undefined : openResult.message
-      }
 
       return {
         ok: true,
@@ -114,10 +104,7 @@ function registerIpcHandlers(ipcMain) {
         fileName,
         count: written.count,
         missingCount: missing.length,
-        runningCount: running.length,
-        backupPath: written.backupPath,
-        opened,
-        openMessage
+        backupPath: written.backupPath
       }
     } catch (error) {
       return { ok: false, message: error.message || String(error) }

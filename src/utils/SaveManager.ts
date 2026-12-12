@@ -92,7 +92,7 @@ class SaveManager {
         videoRoots: [],
         // 「视频」页识别的扩展名；空数组 = 用内置默认清单
         videoExtensions: [],
-        // PotPlayer 可执行文件路径（视频页「加入播放列表」用）。
+        // PotPlayer 可执行文件路径（视频页「生成播放列表文件」要找它的 Playlist 目录）。
         // 留空 = 自动探测（注册表卸载项 → 正在运行的进程）；探测不到时主人在设置里手填。
         // 只增键，绝不动老键 —— 见 COMPATIBILITY.md 第五节
         potPlayerPath: '',

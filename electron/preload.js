@@ -218,7 +218,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ===== 视频页多选批量工具（2026-10-10）=====
   // 探测 PotPlayer：安装位置 / 是否在运行 / 默认播放列表文件
   potPlayerInfo: (payload) => ipcRenderer.invoke('potplayer-info', payload || {}),
-  // 把选中的视频写进一份具名播放列表（GGV-<标签>.dpl），open=true 时顺带交给 PotPlayer（追加）
+  // 把选中的视频写进一份播放列表文件（.dpl，放在 PotPlayer 的 Playlist 目录；不启动播放器）
   potPlayerWritePlaylist: (payload) => ipcRenderer.invoke('potplayer-write-playlist', payload || {}),
   // 把选中的文件放进剪贴板（等同资源管理器里 Ctrl+C，GGV 不碰文件本体）
   clipboardCopyFiles: (payload) => ipcRenderer.invoke('clipboard-copy-files', payload || {}),

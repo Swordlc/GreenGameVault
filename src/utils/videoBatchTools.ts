@@ -1,7 +1,7 @@
 /**
  * 视频页「多选批量」两个新工具的**纯逻辑**（主人 2026-10-10 需求）：
  *
- *   1. 把标签下选中的一批视频**加入 PotPlayer 播放列表**（写 `.dpl` 交给 PotPlayer）；
+ *   1. 把标签下选中的一批视频**生成一份 PotPlayer 播放列表文件**（`.dpl`，只写文件，不启动播放器）；
  *   2. 把选中的一批视频**复制到剪贴板**（等同在资源管理器按 Ctrl+C，
  *      主人自己去网盘客户端/目标文件夹 Ctrl+V 粘贴，GGV 不碰文件本体）。
  *
@@ -102,10 +102,11 @@ export function buildSelectAllIds(entries: BatchToolEntry[], excluded?: Iterable
 }
 
 /**
- * 具名播放列表的命名依据。
+ * 播放列表文件的命名依据。
  *
- * 主人定的默认：**自动用标签名**（`GGV-拔作.dpl`）；多个标签时主进程会收成
- * `GGV-拔作等3个.dpl`；一个标签都没有（纯搜索 / 什么都没筛）时用兜底词。
+ * 口径（2026-12-12 主人定）：**不再加 `GGV-` 前缀**；多个标签尽量全列出来，
+ * 整名超过 20 字截断（具体拼接在 `electron/services/potplayer-playlist.js` 里做）。
+ * 一个标签都没有（纯搜索 / 什么都没筛）时用兜底词。
  *
  * @param tagFilter 左栏标签筛选状态（include = 选中的标签）
  * @param searchQuery 页面搜索词
@@ -126,30 +127,24 @@ export function resolvePlaylistNaming(
 }
 
 /**
- * 「加入 PotPlayer 播放列表」的结果 → 提示文案。
- * 主进程返回什么就说什么，**不美化**：没交给 PotPlayer 就说没交给，跳过了几个就说几个。
+ * 「生成播放列表文件」的结果 → 提示文案。
+ * 只报"写了哪个文件、放在哪、跳过了几个丢失文件" ——
+ * 2026-12-12 删掉「交给 PotPlayer」链路后，不再有那类分支。
  */
 export function describePotPlayerNamedResult(result: any): BatchToolToast {
   if (!result || result.ok !== true) {
-    return { type: 'error', title: '加入播放列表失败', message: String(result?.message || '未知错误') }
+    return { type: 'error', title: '生成播放列表失败', message: String(result?.message || '未知错误') }
   }
 
   const count = Number(result.count) || 0
   const fileName = String(result.fileName || '播放列表')
-  const parts: string[] = []
+  const parts: string[] = [`${count} 个视频已写入 ${fileName}`]
 
-  if (result.opened) {
-    parts.push(`${count} 个视频已写入 ${fileName}，并已交给 PotPlayer`)
-    parts.push('它们被追加到 PotPlayer 当前播放列表的末尾')
-  } else {
-    parts.push(`${count} 个视频已写入 ${fileName}`)
-    if (result.path) parts.push(`位置：${result.path}`)
-    parts.push('在 PotPlayer 的播放列表里打开它即可')
-  }
+  if (result.path) parts.push(`位置：${result.path}`)
+  parts.push('在 PotPlayer 的播放列表里打开它即可')
   if (Number(result.missingCount) > 0) parts.push(`跳过 ${result.missingCount} 个磁盘上已不存在的文件`)
-  if (result.openMessage) parts.push(String(result.openMessage))
 
-  return { type: 'success', title: '已生成 PotPlayer 播放列表', message: parts.join('；') }
+  return { type: 'success', title: '已生成播放列表文件', message: parts.join('；') }
 }
 
 /**

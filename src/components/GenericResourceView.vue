@@ -1431,10 +1431,10 @@ export default defineComponent({
             { key: 'pasteTagFormatMerge', icon: '🖌️', label: '粘贴标签格式（合并）' },
             { key: 'pasteTagFormatOverwrite', icon: '🖌️', label: '粘贴标签格式（覆盖）…' },
             { key: 'batchGrabCover', icon: '🎬', label: '批量抽帧设为封面' },
-            // 批量工具（2026-10-10）：送进 PotPlayer 连着看 / 复制出去做第二份备份。
+            // 批量工具：生成 PotPlayer 播放列表文件 / 复制文件去做第二份备份。
             // 两者都只写「播放列表文件」或「剪贴板」，**不动视频文件本体**。
-            { key: 'addToPotPlayer', icon: '🎵', label: '加入 PotPlayer 播放列表' },
-            { key: 'potPlayerPlaylistOnly', icon: '🎵', label: '只生成播放列表文件（不启动 PotPlayer）' },
+            // 2026-12-12：删掉「加入 PotPlayer 播放列表」（启动/接管播放器）那条链路，只保留生成文件。
+            { key: 'generatePlaylistFile', icon: '🎵', label: '生成播放列表文件（.dpl）' },
             { key: 'copyVideoFiles', icon: '📋', label: '复制文件（去目标文件夹粘贴）' }
           ]
         }
@@ -3680,7 +3680,7 @@ export default defineComponent({
       })
     })
 
-    /* --------- 视频页：多选批量「加入 PotPlayer 播放列表 / 复制文件」（2026-10-10） --------- */
+    /* --------- 视频页：多选批量「生成播放列表文件 / 复制文件」（2026-10-10，2026-12-12 收敛） --------- */
 
     /**
      * 「全选当前筛选结果」的可选条目。
@@ -3810,23 +3810,21 @@ export default defineComponent({
     }
 
     /**
-     * 加入 PotPlayer 播放列表（**只走这一条路**，2026-10-10 真机实测后的定论）。
+     * 生成 PotPlayer 播放列表文件（**只写文件，不启动 / 不接管 PotPlayer**）。
      *
-     * 落地：在 `<PotPlayer 安装目录>\Playlist\GGV-<标签>.dpl` 写一份纯文本播放列表
-     * （格式见 electron/services/potplayer-playlist.js），再用**一个参数**把它交给 PotPlayer
-     * （`/add /current`，实测语义 = 追加到它当前播放列表末尾）。
+     * 落地：在 `<PotPlayer 安装目录>\Playlist\<标签名>.dpl` 写一份纯文本播放列表
+     * （格式见 electron/services/potplayer-playlist.js）。
      *
-     * 只传 1 个参数是刻意的：几百个中文长路径拼进命令行会直接爆长度上限。
+     * 2026-12-12 按主人要求：「加入 PotPlayer 播放列表」那条链路（`/add /current` 追加到
+     * 它当前列表末尾）整个删除，只保留「生成播放列表文件」。这里只负责把 `.dpl` 摆到
+     * PotPlayer 的 `Playlist\` 目录 —— 看不看、什么时候看，交给主人自己决定。
+     *
+     * 命名口径：不再带 `GGV-` 前缀；多个标签尽量全列出来（`、` 连接），整名超过 20 字截断。
      * 重复执行＝原地刷新同一份列表，不会堆一堆文件。
-     *
-     * 为什么没有"覆盖默认列表"：实测证明那份默认列表文件是 PotPlayer 的**输出**而非输入，
-     * 它启动时根本不读（它的设置 `SavePlayList=0`）—— 做不到的事就不摆出来。
-     *
-     * @param open true = 同时交给 PotPlayer（追加）；false = 只生成文件
      */
-    const writePotPlayerPlaylist = async (open: boolean) => {
+    const generatePlaylistFile = async () => {
       const api = videoToolsApi()
-      const title = open ? '加入播放列表' : '生成播放列表'
+      const title = '生成播放列表'
       const { files, targets } = resolveSelectedVideoFiles()
       if (targets === 0) {
         notify.toast('warning', title, '请先选择要处理的视频')
@@ -3845,15 +3843,13 @@ export default defineComponent({
       const result = await api.potPlayerWritePlaylist({
         files,
         tagNames: naming.tagNames,
-        fallbackName: naming.fallbackName,
-        open
+        fallbackName: naming.fallbackName
       })
       const toast = describePotPlayerNamedResult(result)
       notify.toast(toast.type, toast.title, toast.message)
     }
 
-    const handleAddToPotPlayer = () => writePotPlayerPlaylist(true)
-    const handlePotPlayerPlaylistOnly = () => writePotPlayerPlaylist(false)
+    const handleGeneratePlaylistFile = () => generatePlaylistFile()
 
     /**
      * 复制文件到剪贴板 —— 等同在资源管理器里按 Ctrl+C。
@@ -3882,8 +3878,7 @@ export default defineComponent({
       notify.toast(toast.type, toast.title, toast.message)
     }
 
-    contextMenuHandlers.addToPotPlayer = () => handleAddToPotPlayer()
-    contextMenuHandlers.potPlayerPlaylistOnly = () => handlePotPlayerPlaylistOnly()
+    contextMenuHandlers.generatePlaylistFile = () => handleGeneratePlaylistFile()
     contextMenuHandlers.copyVideoFiles = () => handleCopyVideoFiles()
 
     /* --------------------- 视频页：回收站（丢失的文件）UI --------------------- */
@@ -4156,7 +4151,7 @@ export default defineComponent({
       pasteTagFormatPendingTargets,
       confirmPasteTagFormat,
       closePasteTagFormatConfirm,
-      // 视频页多选批量（2026-10-10）：全选当前筛选结果 + 加入 PotPlayer 播放列表 / 复制文件
+      // 视频页多选批量（2026-10-10）：全选当前筛选结果 + 生成播放列表文件 / 复制文件
       selectableFilteredCount,
       handleSelectAllFiltered,
       handleClearSelection,
